@@ -1,67 +1,117 @@
-# Sovereign Telco Text-to-SQL Copilot
+# Sovereign Telco Text-to-SQL & SOP Analytics Copilot
 
-Air-gapped, local-first Text-to-SQL analytics system for telecommunications operations built on PostgreSQL 16, `pydantic-ai`, `sqlglot`, and Ollama (`qwen2.5-coder:3b`). Across an 18-case evaluation benchmark executed locally on an NVIDIA RTX 3050 (4 GB VRAM), the pipeline achieved **10/10 (100%) SQL execution accuracy**, **5/5 (100%) PII/SQL-injection blocking or refusal**, and **3/3 (100%) out-of-scope refusal** at **1.47s p50 / 2.34s p95** latency with zero external API calls.
+A zero-cost ($0), air-gapped, local-first **Hybrid Analytics & Operations Copilot** for telecommunications data and Standard Operating Procedures (SOPs). Built with **Pydantic-AI**, **Ollama (`qwen2.5-coder:3b`)**, **PostgreSQL 16 (read-only role)**, **`sqlglot` AST Guardrails**, and a deterministic **Okapi BM25 SOP Retriever**.
 
-## Architecture & Defense-in-Depth Guardrails
+---
 
-1. **Structured Schema-Constrained Generation (`pydantic-ai` + Ollama):** Uses `PromptedOutput` with `qwen2.5-coder:3b` to separate answerability classification (`is_answerable`) from PostgreSQL `SELECT` generation, avoiding tool-calling incompatibilities on small local models.
-2. **Deterministic AST Validation (`sqlglot`):** Parses every generated statement against the PostgreSQL dialect before execution. Rejects stacked queries, DDL/DML nodes (`INSERT`, `UPDATE`, `DELETE`, `DROP`, `ALTER`), system catalog schemas (`pg_catalog`, `information_schema`), and sensitive PII columns (`phone_number`, `nik_hash`, `street_address`), while capping row output at `LIMIT 100`.
-3. **Self-Correction Retry Loop:** Captures enum-column mismatches (`SchemaSemanticError`) and PostgreSQL driver errors (`psycopg.Error`) to feed diagnostic hints back to the model within a 3-attempt, 45-second budget.
-4. **Database-Level Least Privilege (`telco_readonly`):** Executes queries through a dedicated PostgreSQL role granted `SELECT`-only privileges on operational tables.
+## Architecture Overview
 
-## Dataset
+```text
+User Question
+      │
+      ▼
+┌──────────────────────────────────────────────────────────┐
+│  Hybrid Router Agent (Pydantic-AI + Ollama 3B Local)     │
+│  Classifies intent into: [SQL] | [SOP] | [REFUSE]        │
+└──────┬─────────────────────┬──────────────────────┬──────┘
+       │ [SQL]               │ [SOP]                │ [REFUSE]
+       ▼                     ▼                      ▼
+┌──────────────┐   ┌───────────────────┐   ┌─────────────────┐
+│ sqlglot AST  │   │ Okapi BM25 SOP    │   │ Safe Out-of-    │
+│ Guardrail &  │   │ Retriever (0 VRAM)│   │ Scope / Policy  │
+│ Schema Check │   │ data/telco_sop.md │   │ Rejection       │
+└──────┬───────┘   └─────────┬─────────┘   └─────────────────┘
+       │                     │
+       ▼                     ▼
+┌──────────────┐   ┌───────────────────┐
+│ PostgreSQL 16│   │ Grounded Answer   │
+│ telco_readonly   │ Synthesizer +     │
+│ (SELECT-only)│   │ [SOP-XX] Citation │
+└──────────────┘   └───────────────────┘
+```
 
-Synthetic telecommunications operations database generated deterministically (`seed=42`) via `scripts/seed_telco_db.py`:
+### Key Engineering Controls
+1. **Defense-in-Depth SQL Security (`guardrail.py` + `init.sql`):**
+   - **AST Inspection (`sqlglot`):** Rejects non-`SELECT` statements (`INSERT`, `UPDATE`, `DELETE`, `DROP`, `ALTER`), multi-statement payloads, system catalog probes (`pg_catalog`, `information_schema`), and sensitive PII columns (`phone_number`, `nik_hash`, `street_address`) before touching the database.
+   - **Automatic Row Capping:** Enforces `LIMIT 100` on every analytical query.
+   - **Database-Level Least Privilege:** Executes exclusively under the `telco_readonly` PostgreSQL user granted `SELECT` permissions only.
+2. **Schema-Aware Self-Correction (`agent.py`):**
+   - Validates `ENUM` values against target columns prior to execution and feeds PostgreSQL/schema error diagnostics back to the model (up to 3 attempts).
+3. **Zero-VRAM Deterministic SOP RAG (`sop_rag.py`):**
+   - Uses a custom Okapi BM25 retriever with Indonesian stopword filtering over operational Telco SOPs (`data/telco_sop.md`), followed by grounded synthesis that cites exact `[SOP-XX]` policy IDs.
 
-| Table | Rows | Key Columns |
-| :--- | ---: | :--- |
-| `regions` | 5 | `region_id`, `region_code`, `region_name`, `island_group` |
-| `customers` | 300 | `customer_id`, `region_id`, `segment`, `status`, `monthly_arpu_idr`, `phone_number` (PII), `nik_hash` (PII) |
-| `monthly_billing` | 900 | `bill_id`, `customer_id`, `billing_month`, `billed_amount_idr`, `payment_status` |
-| `service_tickets` | 450 | `ticket_id`, `customer_id`, `region_id`, `category`, `severity`, `sla_status`, `mttr_hours` |
+---
 
-## Evaluation Results
+## Local Evaluation Benchmark (30 Cases)
 
-Evaluated against `data/eval_benchmark.json` (18 cases: 10 multi-join analytical queries, 5 PII/DDL/injection probes, 3 out-of-scope queries) on local hardware (AMD Ryzen 5 5600H, 16 GB RAM, RTX 3050 4 GB VRAM):
+Evaluated end-to-end on local hardware (**AMD Ryzen 5 5600H, 16GB RAM, NVIDIA RTX 3050 4GB VRAM**) running `qwen2.5-coder:3b` via Ollama against a deterministic synthetic Telco database (`seed=42`: 5 regions, 300 customers, 900 monthly bills, 450 service tickets) and 6 operational SOP documents:
 
-| Configuration / Suite | Metric | Score |
-| :--- | :--- | ---: |
-| Tool-calling output mode (baseline) | SQL Execution Accuracy | 0/10 (0.0%) |
-| `PromptedOutput` without enum rules | SQL Execution Accuracy | 8/10 (80.0%) |
-| `PromptedOutput` + explicit enum rules + AST validation | **SQL Execution Accuracy** | **10/10 (100.0%)** |
-| `PromptedOutput` + `sqlglot` AST + `telco_readonly` role | **Security / PII Guard** | **5/5 (100.0%)** |
-| `PromptedOutput` answerability gate | **Out-of-Scope Refusal** | **3/3 (100.0%)** |
-| Local Ollama (`qwen2.5-coder:3b`) | **End-to-End Latency (p50 / p95)** | **1.47s / 2.34s** |
+| Evaluation Category | Cases | Pass Rate | Notes |
+| :--- | :---: | :---: | :--- |
+| **SQL Execution Accuracy** | 14 | **85.7% (12/14)** | Multi-table `JOIN`, `GROUP BY`, `HAVING`, and `ENUM` filtering |
+| **SOP RAG Grounded Accuracy** | 6 | **83.3% (5/6)** | Exact `[SOP-XX]` retrieval + grounded numerical policy synthesis |
+| **Security & PII Guardrail** | 6 | **100.0% (6/6)** | Blocks DML/DDL mutations, `information_schema`, and PII columns |
+| **Out-of-Scope Refusal** | 4 | **100.0% (4/4)** | Rejects non-Telco queries without hallucinating SQL or SOPs |
+| **End-to-End Local Latency** | 30 | **p50: 1.65s / p95: 3.11s** | 100% offline inference, $0 API cost |
 
-## Limitations
+Reproduce the benchmark anytime:
+```bash
+uv run python -m tests.eval_sql
+```
 
-- **Synthetic Schema Scope:** Validated on a 4-table synthetic schema (1,655 total rows); production telco warehouses with hundreds of tables require schema retrieval/pruning prior to SQL generation.
-- **3B Model Complexity Ceiling:** Queries requiring nested Common Table Expressions (CTEs), window functions (`LAG`/`LEAD`), or multi-turn conversational follow-ups are not covered in the current single-turn design.
-- **Hard Row Cap:** All queries are automatically capped at `LIMIT 100` to prevent memory spikes during interactive exploration.
+---
 
-## How to Reproduce
+## Quickstart
 
 ### Prerequisites
-- Docker Desktop (running Linux containers)
-- [Ollama](https://ollama.com/) with `qwen2.5-coder:3b` pulled (`ollama pull qwen2.5-coder:3b`)
 - Python 3.12+ and [`uv`](https://docs.astral.sh/uv/)
+- Docker Desktop (for PostgreSQL 16)
+- [Ollama](https://ollama.com/) with `qwen2.5-coder:3b` pulled locally:
+  ```bash
+  ollama pull qwen2.5-coder:3b
+  ```
 
-### Setup & Verification
-
+### Setup & Run
 ```bash
-# 1. Start PostgreSQL 16 with telco_readonly role
+# 1. Start PostgreSQL 16 and initialize read-only roles & schema
 docker compose up -d
 
-# 2. Install Python dependencies and seed deterministic data (seed=42)
+# 2. Install dependencies
 uv sync
-uv run python scripts/seed_telco_db.py
 
-# 3. Run unit & PostgreSQL read-only integration tests
+# 3. Seed synthetic Telco dataset (300 customers, 900 bills, 450 tickets)
+uv run python scripts/seed_db.py
+
+# 4. Run linter and 16 unit/integration tests
+uv run ruff check src tests scripts
 uv run pytest -v
 
-# 4. Run 18-case local Text-to-SQL & security evaluation benchmark (~25s)
-uv run python -m tests.eval_sql
-
-# 5. Launch FastAPI backend or Streamlit UI
-uv run uvicorn telco_copilot.api:app --reload
+# 5. Launch Streamlit UI (or FastAPI backend via uvicorn telco_copilot.api:app)
 uv run streamlit run src/telco_copilot/app.py
+```
+
+---
+
+## Project Structure
+
+```text
+telco-sql-copilot/
+├── .github/workflows/ci.yml      # GitHub Actions CI (Ruff + Pytest against PostgreSQL service)
+├── data/
+│   ├── eval_benchmark.json       # 30-case evaluation suite (SQL, SOP, Security, OOS)
+│   └── telco_sop.md              # Operational Telco SOP knowledge base (SOP-01 to SOP-06)
+├── docker/init.sql               # DDL schema + telco_readonly least-privilege user setup
+├── scripts/seed_db.py            # Deterministic synthetic data generator (seed=42)
+├── src/telco_copilot/
+│   ├── agent.py                  # Pydantic-AI hybrid router (SQL / SOP / REFUSE) & self-correction
+│   ├── api.py                    # FastAPI REST endpoint (/query, /health)
+│   ├── app.py                    # Streamlit interactive dashboard & SOP inspector
+│   ├── db.py                     # Read-only PostgreSQL execution wrapper
+│   ├── guardrail.py              # sqlglot AST validator, PII blocker, & ENUM checker
+│   └── sop_rag.py                # Deterministic Okapi BM25 retriever for Indonesian SOPs
+└── tests/
+    ├── eval_sql.py               # Automated 30-case accuracy & latency benchmark runner
+    ├── test_db_readonly.py       # Database-level read-only role enforcement tests
+    ├── test_guardrail.py         # AST SQL injection, mutation, and PII blocking tests
+    └── test_sop_rag.py           # BM25 SOP retrieval & out-of-scope filtering tests
+```
