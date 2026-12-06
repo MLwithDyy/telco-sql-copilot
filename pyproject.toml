@@ -1,7 +1,7 @@
 [project]
 name = "telco-sql-copilot"
 version = "0.1.0"
-description = "Add your description here"
+description = "Local-first Text-to-SQL and SOP analytics copilot for telecommunications using Pydantic-AI, Ollama, PostgreSQL, and sqlglot."
 readme = "README.md"
 authors = [
     { name = "Mahdy", email = "mahdyfirmansyah@gmail.com" }
@@ -18,9 +18,6 @@ dependencies = [
     "streamlit>=1.68.0",
     "uvicorn>=0.55.0",
 ]
-
-[project.scripts]
-telco-sql-copilot = "telco_sql_copilot:main"
 
 [build-system]
 requires = ["uv_build>=0.13.8,<0.14.0"]
