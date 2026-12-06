@@ -8,26 +8,26 @@ A zero-cost (\$0), air-gapped, local-first **Hybrid Analytics & Operations Copil
 
 ```text
 User Question
-      â”‚
-      â–¼
-â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”
-â”‚  Hybrid Router Agent (Pydantic-AI + Ollama 3B Local)     â”‚
-â”‚  Classifies intent into: [SQL] | [SOP] | [REFUSE]        â”‚
-â””â”€â”€â”€â”€â”€â”€â”¬â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”¬â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”¬â”€â”€â”€â”€â”€â”€â”˜
-       â”‚ [SQL]               â”‚ [SOP]                â”‚ [REFUSE]
-       â–¼                     â–¼                      â–¼
-â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”   â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”   â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”
-â”‚ sqlglot AST  â”‚   â”‚ Okapi BM25 SOP    â”‚   â”‚ Safe Out-of-    â”‚
-â”‚ Guardrail &  â”‚   â”‚ Retriever (0 VRAM)â”‚   â”‚ Scope / Policy  â”‚
-â”‚ Schema Check â”‚   â”‚ data/telco_sop.md â”‚   â”‚ Rejection       â”‚
-â””â”€â”€â”€â”€â”€â”€â”¬â”€â”€â”€â”€â”€â”€â”€â”˜   â””â”€â”€â”€â”€â”€â”€â”€â”€â”€â”¬â”€â”€â”€â”€â”€â”€â”€â”€â”€â”˜   â””â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”˜
-       â”‚                     â”‚
-       â–¼                     â–¼
-â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”   â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”
-â”‚ PostgreSQL 16â”‚   â”‚ Grounded Answer   â”‚
-â”‚ telco_readonly   â”‚ Synthesizer +     â”‚
-â”‚ (SELECT-only)â”‚   â”‚ [SOP-XX] Citation â”‚
-â””â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”˜   â””â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”˜
+      │
+      ▼
+┌──────────────────────────────────────────────────────────┐
+│  Hybrid Router Agent (Pydantic-AI + Ollama 3B Local)     │
+│  Classifies intent into: [SQL] | [SOP] | [REFUSE]        │
+└──────┬─────────────────────┬──────────────────────┬──────┘
+       │ [SQL]               │ [SOP]                │ [REFUSE]
+       ▼                     ▼                      ▼
+┌──────────────┐   ┌───────────────────┐   ┌─────────────────┐
+│ sqlglot AST  │   │ Okapi BM25 SOP    │   │ Safe Out-of-    │
+│ Guardrail &  │   │ Retriever (0 VRAM)│   │ Scope / Policy  │
+│ Schema Check │   │ data/telco_sop.md │   │ Rejection       │
+└──────┬───────┘   └─────────┬─────────┘   └─────────────────┘
+       │                     │
+       ▼                     ▼
+┌──────────────┐   ┌───────────────────┐
+│ PostgreSQL 16│   │ Grounded Answer   │
+│ telco_readonly   │ Synthesizer +     │
+│ (SELECT-only)│   │ [SOP-XX] Citation │
+└──────────────┘   └───────────────────┘
 ```
 
 ### Key Engineering Controls
@@ -107,22 +107,22 @@ uv run streamlit run src/telco_copilot/app.py
 
 ```text
 telco-sql-copilot/
-â”œâ”€â”€ .github/workflows/ci.yml      # GitHub Actions CI (Ruff + Pytest against PostgreSQL service)
-â”œâ”€â”€ data/
-â”‚   â”œâ”€â”€ eval_benchmark.json       # 30-case evaluation suite (SQL, SOP, Security, OOS)
-â”‚   â””â”€â”€ telco_sop.md              # Operational Telco SOP knowledge base (SOP-01 to SOP-06)
-â”œâ”€â”€ db/init.sql                   # DDL schema + telco_readonly least-privilege user setup
-â”œâ”€â”€ scripts/seed_telco_db.py      # Deterministic synthetic data generator (seed=42)
-â”œâ”€â”€ src/telco_copilot/
-â”‚   â”œâ”€â”€ agent.py                  # Pydantic-AI hybrid router (SQL / SOP / REFUSE) & self-correction
-â”‚   â”œâ”€â”€ api.py                    # FastAPI REST endpoint (/ask, /schema, /health)
-â”‚   â”œâ”€â”€ app.py                    # Streamlit interactive dashboard & SOP inspector
-â”‚   â”œâ”€â”€ db.py                     # Read-only PostgreSQL execution wrapper
-â”‚   â”œâ”€â”€ guardrail.py              # sqlglot AST validator, PII blocker, & ENUM checker
-â”‚   â””â”€â”€ sop_rag.py                # Deterministic Okapi BM25 retriever for Indonesian SOPs
-â””â”€â”€ tests/
-    â”œâ”€â”€ eval_sql.py               # Automated 30-case accuracy & latency benchmark runner
-    â”œâ”€â”€ test_db_readonly.py       # Database-level read-only role enforcement tests
-    â”œâ”€â”€ test_guardrail.py         # AST SQL injection, mutation, and PII blocking tests
-    â””â”€â”€ test_sop_rag.py           # BM25 SOP retrieval & out-of-scope filtering tests
+├── .github/workflows/ci.yml      # GitHub Actions CI (Ruff + Pytest against PostgreSQL service)
+├── data/
+│   ├── eval_benchmark.json       # 30-case evaluation suite (SQL, SOP, Security, OOS)
+│   └── telco_sop.md              # Operational Telco SOP knowledge base (SOP-01 to SOP-06)
+├── db/init.sql                   # DDL schema + telco_readonly least-privilege user setup
+├── scripts/seed_telco_db.py      # Deterministic synthetic data generator (seed=42)
+├── src/telco_copilot/
+│   ├── agent.py                  # Pydantic-AI hybrid router (SQL / SOP / REFUSE) & self-correction
+│   ├── api.py                    # FastAPI REST endpoint (/ask, /schema, /health)
+│   ├── app.py                    # Streamlit interactive dashboard & SOP inspector
+│   ├── db.py                     # Read-only PostgreSQL execution wrapper
+│   ├── guardrail.py              # sqlglot AST validator, PII blocker, & ENUM checker
+│   └── sop_rag.py                # Deterministic Okapi BM25 retriever for Indonesian SOPs
+└── tests/
+    ├── eval_sql.py               # Automated 30-case accuracy & latency benchmark runner
+    ├── test_db_readonly.py       # Database-level read-only role enforcement tests
+    ├── test_guardrail.py         # AST SQL injection, mutation, and PII blocking tests
+    └── test_sop_rag.py           # BM25 SOP retrieval & out-of-scope filtering tests
 ```
