@@ -28,3 +28,6 @@ dev = [
     "pytest>=9.2.0",
     "ruff>=0.17.6",
 ]
+
+[tool.uv.build-backend]
+module-name = "telco_copilot"
